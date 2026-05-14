@@ -185,29 +185,52 @@ if __name__ == "__main__":
     print("Compute vertex roughness")
     tree.roughness(tree.get_root(), tin)
     roughness_vals = tree.get_pts_feature_values(tin, 1) # fid is set to 1 because the roughness is the first field value we add to the vertex in the `roughness` function.
-    """
-    Understand the `plot_tin_with_marks` function and use it to plot the TIN with roughness values.
-    Write the roughness values to a file named `{filename}_roughness.txt` in the required format.
-    Your code here.
-    """
+
+    xs = pts[:, 0].tolist()
+    ys = pts[:, 1].tolist()
+
+    plot_tin_with_marks(xs, ys, zs, tris, roughness_vals, [], [], [], filename + "-roughness")
+
+    rf = open(filename + "_roughness.txt", "w")
+    i = 0
+    for val in roughness_vals:
+        rf.write("{} {:.2f}\n".format(i, val))
+        i = i + 1
+    rf.close()
 
     # Compute the curvature
     print("Compute vertex curvature")
     tree.curvature(tree.get_root(), tin)
     curvature_vals = tree.get_pts_feature_values(tin, 2) # fid is set to 2 because the curvature is the second field value we add to the vertex in the `curvature` function.
-    """
-    Understand the `plot_tin_with_marks` function and use it to plot the TIN with curvature values.
-    Write the curvature values to a file named `{filename}_curvature.txt` in the required format.
-    Your code here.
-    """
-    
+
+    plot_tin_with_marks(xs, ys, zs, tris, curvature_vals, [], [], [], filename + "-curvature")
+
+    cf = open(filename + "_curvature.txt", "w")
+    i = 0
+    for val in curvature_vals:
+        cf.write("{} {:.2f}\n".format(i, val))
+        i = i + 1
+    cf.close()
+
     # Identify maxima from the TIN
     print("Identify maxima")
     maxima = []
     tree.identify_maxima(tree.get_root(), maxima, tin)
     print(maxima)
-    """
-    Understand the `plot_tin_with_marks` function and use it to plot the TIN with maxima annotated by markers.
-    Write the maxima to a file named `{filename}_maxima.txt` in the required format.
-    Your code here.
-    """
+
+    mxs = []
+    mys = []
+    mzs = []
+    for v in maxima:
+        pt = tin.get_vertex(v)
+        mxs.append(pt.get_x())
+        mys.append(pt.get_y())
+        mzs.append(pt.get_z())
+
+    plot_tin_with_marks(xs, ys, zs, tris, zs, mxs, mys, mzs, filename + "-maxima")
+
+    mf = open(filename + "_maxima.txt", "w")
+    mf.write("%d\n" % len(maxima))
+    for v in maxima:
+        mf.write("%d\n" % v)
+    mf.close()

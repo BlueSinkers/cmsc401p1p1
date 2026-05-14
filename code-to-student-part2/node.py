@@ -83,9 +83,23 @@ class Node(object):
         vts is a list of lists. Outer list index is the vertex local index in the current node.
         """
         vts = [[] for _ in self.get_vertices()]
-        """
-        Your code here.
-        """
+
+        ti = 0
+        for ti in self.get_triangles():
+            t = tin.get_triangle(ti)
+
+            p = 0
+            while p < len(self.get_vertices()):
+                gv = self.get_vertices()[p]
+                found = False
+                c = 0
+                while c < 3 and not found:
+                    if t.get_vertex(c) == gv:
+                        vts[p].append(ti)
+                        found = True
+                    c = c + 1
+                p = p + 1
+
         return vts
 
     def extract_vvs(self, tin):
@@ -94,7 +108,24 @@ class Node(object):
         vvs is a list of sets. Outer list index is the vertex local index in the current node.
         """
         vvs = [set() for _ in self.get_vertices()]
-        """
-        Your code here.
-        """
+
+        p = 0
+        while p < len(self.get_vertices()):
+            gv = self.get_vertices()[p]
+
+            for ti in self.get_triangles():
+                t = tin.get_triangle(ti)
+                c0 = t.get_vertex(0)
+                c1 = t.get_vertex(1)
+                c2 = t.get_vertex(2)
+
+                if gv == c0 or gv == c1 or gv == c2:
+                    vvs[p].add(c0)
+                    vvs[p].add(c1)
+                    vvs[p].add(c2)
+                    if gv in vvs[p]:
+                        vvs[p].remove(gv)
+
+            p = p + 1
+
         return vvs

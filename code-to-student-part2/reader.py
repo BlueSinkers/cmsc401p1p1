@@ -28,9 +28,10 @@ class Reader(object):
                     tin.get_domain().resize(v)   # domain is determined by input vertices.
                     # You don't need to change domain when reading triangles
             
-            """
-            Your code here.
-            Complete the TIN object by reading and adding triangles.
-            """
+            for k in range(triangle_num):
+                ln = (infile.readline()).split()
+
+                t = Triangle(int(ln[1]),int(ln[2]),int(ln[3]))
+                tin.add_triangle(t)
 
         return tin

@@ -1,0 +1,166 @@
+import sys
+import os
+
+from reader import Reader
+
+from tin import TIN
+from tree import Tree
+from point import Point
+
+from scipy.spatial import Delaunay
+
+import numpy as np
+from matplotlib import cm
+import matplotlib.pyplot as plt
+import matplotlib.tri as mtri
+from matplotlib.collections import PolyCollection
+from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+from mpl_toolkits.mplot3d import Axes3D
+from matplotlib.ticker import LinearLocator, FormatStrFormatter
+
+
+def generate_TIN(pts_file):
+    points = np.empty(shape=[0, 2])
+    with open(pts_file) as infile:
+        lines_num = infile.readline().strip()
+        lines_num = int(lines_num)
+        zs = list()
+        for l in range(lines_num):
+            line = (infile.readline()).split()
+            v1 = float(line[0])
+            v2 = float(line[1])
+            zs.append(float(line[2]))
+            points = np.append(points, [[v1, v2]], axis=0)
+
+    triangles = Delaunay(points)
+
+    tris = np.empty(shape=[0, 3])
+    used_pts = set()
+    for tri in triangles.simplices:
+        used_pts.add(tri[0])
+        used_pts.add(tri[1])
+        used_pts.add(tri[2])
+    o2n = dict()
+    zs1 = list()
+    points1 = np.empty(shape=[0, 2])
+    for pid in used_pts:
+        points1 = np.append(points1, [[points[pid][0], points[pid][1]]], axis=0)
+        o2n[pid] = len(points1) - 1
+        zs1.append(zs[pid])
+
+    for tri in triangles.simplices:
+        v1 = tri[0]
+        v2 = tri[1]
+        v3 = tri[2]
+        nv1 = o2n[v1]
+        nv2 = o2n[v2]
+        nv3 = o2n[v3]
+        tris = np.append(tris, [[nv1, nv2, nv3]], axis=0)
+
+    tf = "canopy-dt.off"
+    with open(tf, "w") as ofs:
+        ofs.write("OFF\n")
+        ofs.write("{} {} 0\n".format(len(points1), len(tris)))
+        for pid in range(len(points1)):
+            ofs.write("{} {} {}\n".format(points1[pid][0], points1[pid][1], zs1[pid]))
+        for tri in tris:
+            ofs.write("3 {} {} {}\n".format(int(tri[0]), int(tri[1]), int(tri[2])))
+    return tf, points1, zs1, tris
+
+
+def plot_tin_with_marks(xs, ys, zs, tris, vals, mxs, mys, mzs, filename="test"):
+    tri_avg = []
+    for tri in tris:
+        v1 = vals[int(tri[0])]
+        v2 = vals[int(tri[1])]
+        v3 = vals[int(tri[2])]
+        v = (v1 + v2 + v3) / 3
+        tri_avg.append(v)
+    vals_np = np.array(vals)
+    zs_np = np.array(zs)
+    triang = mtri.Triangulation(xs, ys, tris)
+    maskedTris = triang.get_masked_triangles()
+    xt = triang.x[maskedTris]
+    yt = triang.y[maskedTris]
+    zt = zs_np[maskedTris]
+    verts = np.stack((xt, yt, zt), axis=-1)
+    norm = cm.colors.Normalize(vmin=min(tri_avg), vmax=max(tri_avg))
+    nm = norm(tri_avg)
+
+    my_col = cm.jet(nm)
+    newcmp = cm.colors.ListedColormap(my_col)
+
+    collection = Poly3DCollection(verts)
+    collection.set_facecolor(my_col)
+
+    fig = plt.figure(figsize=plt.figaspect(0.5))
+    ax = fig.add_subplot(projection="3d")
+
+    ax.add_collection(collection)
+    ax.scatter(mxs, mys, mzs, c="r", marker="^", s=40)
+
+    ax.set_title(filename)
+    ax.set_xlim3d(min(xs), max(xs))
+    ax.set_xlabel("X")
+    ax.set_ylim3d(min(ys), max(ys))
+    ax.set_ylabel("Y")
+    ax.set_zlim3d(min(zs), max(zs))
+    ax.set_zlabel("Z")
+    ax.autoscale_view()
+
+    m = cm.ScalarMappable(cmap=cm.jet, norm=norm)
+    m.set_array([])
+    fig.colorbar(m, ax=ax, location="left")
+
+    plt.savefig(filename + ".png", dpi=96)
+    plt.show()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 3:
+        print("Usage: python main2.py [point file] [capacity]")
+        sys.exit
+
+    point_file = sys.argv[1]
+    capacity = int(sys.argv[2])
+
+    tf, pts, zs, tris = generate_TIN(point_file)
+
+    fn = os.path.basename(point_file)
+    fn = os.path.splitext(fn)[0]
+
+    plot_tin_with_marks( pts[:,0], pts[:,1], zs, tris, zs, [], [], [],fn )
+
+    rd = Reader()
+    tin = rd.read_tin_file(tf)
+
+    tr = Tree(capacity)
+    tr.build_tree(tin)
+    tr.preorder(tr.get_root(), 0)
+
+    print("Identify maxima")
+    maxima = []
+    tr.identify_maxima(tr.get_root(), maxima, tin)
+    print(maxima)
+
+    mx = []
+    my = []
+    mz = []
+    for v in maxima:
+        pt = tin.get_vertex(v)
+        mx.append(pt.get_x())
+        my.append(pt.get_y())
+        mz.append(pt.get_z())
+
+    xs = pts[:,0].tolist()
+    ys = pts[:,1].tolist()
+
+    plot_tin_with_marks(xs, ys, zs, tris, zs,  mx, my, mz, fn + "-maxima")
+
+    mf = open(fn + "_maxima.txt", "w")
+    mf.write("%d\n" % len(maxima))
+    i = 0
+    for v in maxima:
+        mf.write("%d\n" % v)
+        i = i + 1
+    mf.close()

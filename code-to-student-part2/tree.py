@@ -24,20 +24,48 @@ class Tree(object):
         for i in range(tin.get_vertices_num()):
             print ("INSERT POINT %s"%tin.get_vertex(i))
             self.insert_vertex(self.__root,0,tin.get_domain(),i,tin)
-        """
-        Your code here.
-        After inserting all the vertices into the PR quadtree,
-          insert triangles from TIN into the corresponding nodes of the PR quadtree.
-          You should use the point_query function to find the node that contains the triangle.
-          However, you should not insert the triangle into the node if it is already in the node.
-        """
+        for idx in range(tin.get_triangles_num()):
+            tri = tin.get_triangle(idx)
+            vis = set()
+            for j in range(3):
+                vi = tri.get_vertex(j)
+                vx = tin.get_vertex(vi)
+                nd = self.point_query(self.__root, 0, tin.get_domain(), vx, tin)
+                if nd is not None:
+                    if id(nd) not in vis:
+                        nd.add_triangle(idx)
+                        vis.add(id(nd))
 
     def preorder(self, node, node_label):
-        """Preorder takes type(Node) and prints order in NE, NW, SW, SE."""
-        """
-        Your code here.
-        Implement the preorder function to print PR quadtree as described in the assignment.
-        """
+        if node is None:
+            return
+
+        if node.is_leaf():
+            if node.get_vertices_num() == 0:
+                print("     %d EMPTY LEAF" % node_label)
+            else:
+                vertices = node.get_vertices()
+                vl = ""
+                for i in range(len(vertices)):
+                    vl = vl + str(vertices[i])
+                    if i < len(vertices) - 1:
+                        vl = vl + " "
+
+                triangles = node.get_triangles()
+                tl = ""
+                for i in range(len(triangles)):
+                    tl = tl + str(triangles[i])
+                    if i < len(triangles) - 1:
+                        tl = tl + " "
+
+                print("     %d FULL LEAF" % node_label)
+                print("          V %d [ %s ]" % (node.get_vertices_num(), vl))
+                print("          T %d [ %s ]" % (node.get_triangles_num(), tl))
+        else:
+            print("     %d INTERNAL" % node_label)
+            for i in range(4):
+                cl = 4 * node_label + i + 1
+                self.preorder(node.get_child(i), cl)
 
     def insert_vertex(self,node,node_label,node_domain,v_index,tin):
         if node_domain.contains_point(tin.get_vertex(v_index),tin.get_domain().get_max_point()):
@@ -130,18 +158,94 @@ class Tree(object):
         Compute the roughness of each vertex in the TIN based on the vertex-vertex relationships in each leaf node of the PR quadtree.
         The roughness of each vertex needs to be stored as a field value in the vertex via `add_field` function.
         """
-        """
-        Your code here.
-        """
+        if node.is_leaf():
+            if node.get_vertices_num() == 0:
+                return
+            vvs = node.extract_vvs(tin)
+            p = 0
+            while p < len(node.get_vertices()):
+                gv = node.get_vertices()[p]
+                nb = list(vvs[p])
+                s = list(nb)
+                s.append(gv)
+                k = len(s)
+                if k < 2:
+                    tin.get_vertex(gv).add_field(0.0)
+                    p = p + 1
+                    continue
+                fa = 0.0
+                i = 0
+                while i < k:
+                    fa = fa + tin.get_vertex(s[i]).get_z()
+                    i = i + 1
+                fa = fa / k
+                vs = 0.0
+                j = 0
+                while j < k:
+                    z = tin.get_vertex(s[j]).get_z()
+                    vs = vs + (z - fa) * (z - fa)
+                    j = j + 1
+                r = math.sqrt(vs / (k - 1))
+                tin.get_vertex(gv).add_field(r)
+                p = p + 1
+        else:
+            i = 0
+            while i < 4:
+                self.roughness(node.get_child(i), tin)
+                i = i + 1
 
     def curvature(self, node, tin):
-        """
-        Compute the curvature of each vertex in the TIN based on the vertex-triangle relationships in each leaf node of the PR quadtree.
-        The curvature of each vertex needs to be stored as a field value in the vertex via `add_field` function.
-        """
-        """
-        Your code here.
-        """
+        if node.is_leaf():
+            if node.get_vertices_num() == 0:
+                return
+            vts = node.extract_vts(tin)
+            p = 0
+            while p < len(node.get_vertices()):
+                gv = node.get_vertices()[p]
+                tl = vts[p]
+                if len(tl) == 0:
+                    tin.get_vertex(gv).add_field(0.0)
+                    p = p + 1
+                    continue
+                gv_vertex = tin.get_vertex(gv)
+                th = 0.0
+                nc = {}
+                i = 0
+                while i < len(tl):
+                    ti = tl[i]
+                    t = tin.get_triangle(ti)
+                    c = [t.get_vertex(0), t.get_vertex(1), t.get_vertex(2)]
+                    a = -1
+                    b = -1
+                    j = 0
+                    while j < 3:
+                        if c[j] != gv:
+                            if a == -1:
+                                a = c[j]
+                            else:
+                                b = c[j]
+                        j = j + 1
+                    va = tin.get_vertex(a)
+                    vb = tin.get_vertex(b)
+                    th = th + self.angle(va, gv_vertex, vb)
+                    nc[a] = nc.get(a, 0) + 1
+                    nc[b] = nc.get(b, 0) + 1
+                    i = i + 1
+                bnd = False
+                for cnt in nc.values():
+                    if cnt != 2:
+                        bnd = True
+                if not bnd:
+                    kc = 2 * math.pi - th
+                else:
+                    kc = math.pi - th
+                tin.get_vertex(gv).add_field(kc)
+                p = p + 1
+        else:
+            i = 0
+            while i < 4:
+                self.curvature(node.get_child(i), tin)
+                i = i + 1
     
     def angle(self, v1, v2, v3):
         """
@@ -160,13 +264,33 @@ class Tree(object):
         cos_angle = np.dot(V21, V23) / (
             np.sqrt(np.dot(V21, V21)) * np.sqrt(np.dot(V23, V23))
         )
+        cos_angle = float(np.clip(cos_angle, -1.0, 1.0))
         angle = np.arccos(cos_angle)
         return angle
     
-    def identify_maxima(self, node, maxima, tin):
-        """
-        Identify the local maxima in the TIN based on the z-values.
-        """
-        """
-        Your code here.
-        """
+    def identify_maxima(self, node, mx, tin):
+        if node.is_leaf():
+            if node.get_vertices_num() == 0:
+                return
+            vvs = node.extract_vvs(tin)
+            p = 0
+            while p < len(node.get_vertices()):
+                gv = node.get_vertices()[p]
+                nb = vvs[p]
+                if len(nb) == 0:
+                    p = p + 1
+                    continue
+                zv = tin.get_vertex(gv).get_z()
+                is_max = True
+                for u in nb:
+                    if tin.get_vertex(u).get_z() >= zv:
+                        is_max = False
+                        break
+                if is_max:
+                    mx.append(gv)
+                p = p + 1
+        else:
+            i = 0
+            while i < 4:
+                self.identify_maxima(node.get_child(i), mx, tin)
+                i = i + 1
